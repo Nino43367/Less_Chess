@@ -24,6 +24,7 @@
 
         <div class="landing-form">
                     <!-- Account Bar -->
+                   <!-- Account Bar -->
           <div id="account-bar" class="account-bar" style="margin-bottom: 12px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.06);">
             <div id="account-logged-out">
               <div style="display: flex; gap: 6px; margin-bottom: 6px;">
@@ -36,11 +37,17 @@
               </div>
               <p id="auth-feedback" class="feedback" style="margin-top: 4px; font-size: 0.85em;"></p>
             </div>
-            <div id="account-logged-in" class="hidden" style="display: flex; justify-content: space-between; align-items: center;">
-              <span>Signed in as <strong id="account-username-display"></strong></span>
-              <button id="auth-logout-btn" type="button" class="btn-danger btn-small">Log Out</button>
+            <div id="account-logged-in" class="hidden">
+              <div style="display: flex; justify-content: space-between; align-items: center;">
+                <span>Signed in as <strong id="account-username-display"></strong></span>
+                <button id="auth-logout-btn" type="button" class="btn-danger btn-small">Log Out</button>
+              </div>
+              <div id="account-stats-display" style="margin-top: 6px; font-size: 0.85em; opacity: 0.85;">
+                Elo: 300 &bull; 0W / 0L / 0D
+              </div>
             </div>
           </div>
+
           <label class="field">
             <span>Choose a name</span>
             <input
