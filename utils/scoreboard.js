@@ -1,38 +1,37 @@
-const fs = require('fs');
-const path = require('path');
+const { Redis } = require('@upstash/redis');
 
-const SCOREBOARD_PATH = path.join(__dirname, '..', 'data', 'scoreboard.json');
+const redis = new Redis({
+  url: process.env.KV_REST_API_URL,
+  token: process.env.KV_REST_API_TOKEN,
+});
+
+const SCOREBOARD_KEY = 'thress:scoreboard';
 const MAX_ENTRIES = 5000;
 
 // In-memory scoreboard: { [playerHash]: { name, score, wins, losses, draws, lastPlayed } }
 let scores = {};
 
-function load() {
+async function load() {
   try {
-    if (fs.existsSync(SCOREBOARD_PATH)) {
-      scores = JSON.parse(fs.readFileSync(SCOREBOARD_PATH, 'utf8'));
+    const data = await redis.get(SCOREBOARD_KEY);
+    if (data && typeof data === 'object') {
+      scores = data;
     }
   } catch (err) {
     console.warn('[scoreboard] Failed to load:', err.message);
-    scores = {};
   }
 }
 
 function save() {
-  try {
-    const dir = path.dirname(SCOREBOARD_PATH);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(SCOREBOARD_PATH, JSON.stringify(scores, null, 2));
-  } catch (err) {
+  redis.set(SCOREBOARD_KEY, scores).catch((err) => {
     console.warn('[scoreboard] Failed to save:', err.message);
-  }
+  });
 }
 
 function ensureEntry(hash, name) {
   if (!scores[hash]) {
     scores[hash] = { name, score: 0, wins: 0, losses: 0, draws: 0, lastPlayed: Date.now() };
   } else {
-    // Update display name to the most recent one
     scores[hash].name = name;
   }
 }
@@ -111,3 +110,4 @@ function prune() {
 load();
 
 module.exports = { recordWin, recordLoss, recordDraw, getTop, getPlayerScore, getPlayerRank, getGoldLead, prune };
+
