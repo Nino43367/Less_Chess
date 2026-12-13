@@ -1,6 +1,6 @@
 const express = require('express');
 const { RULES, RULE_CATEGORIES } = require('../mutators/mutatorDefs');
-const { getTop } = require('../utils/scoreboard');
+const { getTop, getPlayerScore } = require('../utils/scoreboard');
 const { readMotd } = require('../utils/motd');
 const { registerUser, loginUser, verifyToken } = require('../utils/auth');
 
@@ -54,11 +54,20 @@ function setupApiRoutes() {
     const token = (req.headers.authorization || '').replace('Bearer ', '');
     const username = verifyToken(token);
     if (!username) return res.status(401).json({ error: 'Not logged in' });
-    res.json({ username });
+
+    const stats = getPlayerScore(`user:${username.toLowerCase()}`) || {
+      name: username,
+      elo: 300,
+      score: 0,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      rank: null,
+    };
+    res.json({ username, stats });
   });
 
   return router;
 }
 
 module.exports = { setupApiRoutes };
-
