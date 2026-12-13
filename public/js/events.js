@@ -184,6 +184,7 @@ export function bindLandingEvents() {
       state.socket.emit('joinBot', {
         name,
         browserId: getOrCreateBrowserId(),
+        authToken: localStorage.getItem('thress_auth_token') || undefined,
         disabledMutators: [...state.disabledMutators],
         manualCoinFlip: state.manualCoinFlip,
       });
@@ -200,6 +201,7 @@ export function bindLandingEvents() {
       state.socket.emit('createRoom', {
         name,
         browserId: getOrCreateBrowserId(),
+        authToken: localStorage.getItem('thress_auth_token') || undefined,
         preferredColor: color || undefined,
         isPrivate,
         disabledMutators: [...state.disabledMutators],
@@ -221,6 +223,7 @@ export function bindLandingEvents() {
     });
   }
 
+  initAuthUI();
 }
 
 function submitJoinCode() {
@@ -232,7 +235,12 @@ function submitJoinCode() {
     return;
   }
   setButtonsLoading(true);
-  state.socket.emit('joinRoom', { name, roomCode: code, browserId: getOrCreateBrowserId() });
+  state.socket.emit('joinRoom', {
+    name,
+    roomCode: code,
+    browserId: getOrCreateBrowserId(),
+    authToken: localStorage.getItem('thress_auth_token') || undefined,
+  });
 }
 
 export function getPlayerName() {
@@ -290,8 +298,8 @@ export function bindWaitingEvents() {
     elements.roomCodeToggle.addEventListener('click', () => {
       const codeEl = elements.roomCodeText;
       if (!codeEl?.dataset.code) return;
-      const hidden = codeEl.textContent === '****';
-      codeEl.textContent = hidden ? codeEl.dataset.code : '****';
+      const hidden = codeEl.textContent === '\x2A\x2A\x2A\x2A';
+      codeEl.textContent = hidden ? codeEl.dataset.code : '\x2A\x2A\x2A\x2A';
       elements.roomCodeToggle.textContent = hidden ? 'Hide' : 'Show';
     });
   }
@@ -321,7 +329,7 @@ function copyToClipboard(text) {
     textarea.value = text;
     document.body.appendChild(textarea);
     textarea.select();
-    try { document.execCommand('copy'); } catch { /* ignore */ }
+    try { document.execCommand('copy'); } catch (e) {}
     document.body.removeChild(textarea);
   });
 }
@@ -367,8 +375,8 @@ export function bindGameEvents() {
     elements.sidebarCodeToggle.addEventListener('click', () => {
       const codeEl = elements.sidebarRoomCode;
       if (!codeEl?.dataset.code) return;
-      const hidden = codeEl.textContent === '****';
-      codeEl.textContent = hidden ? codeEl.dataset.code : '****';
+      const hidden = codeEl.textContent === '\x2A\x2A\x2A\x2A';
+      codeEl.textContent = hidden ? codeEl.dataset.code : '\x2A\x2A\x2A\x2A';
       elements.sidebarCodeToggle.textContent = hidden ? 'Hide' : 'Show';
     });
   }
@@ -399,3 +407,64 @@ export function bindModalEvents() {
     });
   }
 }
+
+// ============================================================================
+// ACCOUNT / AUTH UI
+// ============================================================================
+
+export function initAuthUI() {
+  const loggedOutDiv = document.getElementById('account-logged-out');
+  const loggedInDiv = document.getElementById('account-logged-in');
+  const userDisplay = document.getElementById('account-username-display');
+  const feedback = document.getElementById('auth-feedback');
+  const nameInput = document.getElementById('name-input');
+
+  function setLoggedIn(username, token) {
+    if (token) localStorage.setItem('thress_auth_token', token);
+    if (username) localStorage.setItem('thress_auth_user', username);
+    loggedOutDiv?.classList.add('hidden');
+    loggedInDiv?.classList.remove('hidden');
+    if (userDisplay) userDisplay.textContent = username;
+    if (nameInput) {
+      nameInput.value = username;
+      nameInput.readOnly = true;
+    }
+  }
+
+  function setLoggedOut() {
+    localStorage.removeItem('thress_auth_token');
+    localStorage.removeItem('thress_auth_user');
+    loggedInDiv?.classList.add('hidden');
+    loggedOutDiv?.classList.remove('hidden');
+    if (nameInput) nameInput.readOnly = false;
+  }
+
+  const savedToken = localStorage.getItem('thress_auth_token');
+  const savedUser = localStorage.getItem('thress_auth_user');
+  if (savedToken && savedUser) {
+    setLoggedIn(savedUser, savedToken);
+  }
+
+  async function submitAuth(endpoint) {
+    const username = document.getElementById('auth-username')?.value.trim();
+    const password = document.getElementById('auth-password')?.value;
+    if (feedback) feedback.textContent = '';
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Auth failed');
+      setLoggedIn(data.username, data.token);
+    } catch (err) {
+      if (feedback) feedback.textContent = err.message;
+    }
+  }
+
+  document.getElementById('auth-login-btn')?.addEventListener('click', () => submitAuth('/api/login'));
+  document.getElementById('auth-register-btn')?.addEventListener('click', () => submitAuth('/api/register'));
+  document.getElementById('auth-logout-btn')?.addEventListener('click', setLoggedOut);
+}
+
