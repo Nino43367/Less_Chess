@@ -411,13 +411,27 @@ export function bindModalEvents() {
 // ============================================================================
 // ACCOUNT / AUTH UI
 // ============================================================================
-
 export function initAuthUI() {
   const loggedOutDiv = document.getElementById('account-logged-out');
   const loggedInDiv = document.getElementById('account-logged-in');
   const userDisplay = document.getElementById('account-username-display');
+  const statsDisplay = document.getElementById('account-stats-display');
   const feedback = document.getElementById('auth-feedback');
   const nameInput = document.getElementById('name-input');
+
+  async function refreshAccountStats(token) {
+    if (!token || !statsDisplay) return;
+    try {
+      const res = await fetch('/api/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return;
+      const { stats } = await res.json();
+      if (!stats) return;
+      const rankText = stats.rank ? `Rank #${stats.rank} \u2022 ` : '';
+      statsDisplay.textContent = `${rankText}${stats.elo} Elo \u2022 ${stats.wins}W / ${stats.losses}L / ${stats.draws}D`;
+    } catch (e) {}
+  }
 
   function setLoggedIn(username, token) {
     if (token) localStorage.setItem('thress_auth_token', token);
@@ -429,6 +443,7 @@ export function initAuthUI() {
       nameInput.value = username;
       nameInput.readOnly = true;
     }
+    refreshAccountStats(token || localStorage.getItem('thress_auth_token'));
   }
 
   function setLoggedOut() {
@@ -467,4 +482,3 @@ export function initAuthUI() {
   document.getElementById('auth-register-btn')?.addEventListener('click', () => submitAuth('/api/register'));
   document.getElementById('auth-logout-btn')?.addEventListener('click', setLoggedOut);
 }
-
