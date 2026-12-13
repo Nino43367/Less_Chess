@@ -2,12 +2,10 @@ const express = require('express');
 const { RULES, RULE_CATEGORIES } = require('../mutators/mutatorDefs');
 const { getTop } = require('../utils/scoreboard');
 const { readMotd } = require('../utils/motd');
+const { registerUser, loginUser, verifyToken } = require('../utils/auth');
 
 const router = express.Router();
 
-/**
- * Setup public API routes
- */
 function setupApiRoutes() {
   router.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
@@ -32,7 +30,35 @@ function setupApiRoutes() {
     res.json({ text: readMotd() });
   });
 
+  router.post('/register', async (req, res) => {
+    try {
+      const { username, password } = req.body || {};
+      const result = await registerUser(username, password);
+      res.json(result);
+    } catch (err) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  router.post('/login', async (req, res) => {
+    try {
+      const { username, password } = req.body || {};
+      const result = await loginUser(username, password);
+      res.json(result);
+    } catch (err) {
+      res.status(401).json({ error: err.message });
+    }
+  });
+
+  router.get('/me', (req, res) => {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    const username = verifyToken(token);
+    if (!username) return res.status(401).json({ error: 'Not logged in' });
+    res.json({ username });
+  });
+
   return router;
 }
 
 module.exports = { setupApiRoutes };
+
