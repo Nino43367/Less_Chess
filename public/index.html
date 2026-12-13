@@ -24,23 +24,22 @@
 
         <div class="landing-form">
                     <!-- Account Bar -->
-                   <!-- Account Bar -->
-          <div id="account-bar" class="account-bar" style="margin-bottom: 12px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.06);">
+          <div id="account-bar" class="account-bar" style="margin-bottom: 12px; padding: 10px; border-radius: 8px; background: rgba(255,255,255,0.06); box-sizing: border-box; width: 100%;">
             <div id="account-logged-out">
-              <div style="display: flex; gap: 6px; margin-bottom: 6px;">
-                <input id="auth-username" type="text" maxlength="20" placeholder="Username" style="flex: 1;" />
-                <input id="auth-password" type="password" maxlength="64" placeholder="Password" style="flex: 1;" />
+              <div style="display: flex; gap: 6px; margin-bottom: 6px; width: 100%;">
+                <input id="auth-username" type="text" maxlength="20" placeholder="Username" style="flex: 1 1 0; min-width: 0; width: 100%; box-sizing: border-box;" />
+                <input id="auth-password" type="password" maxlength="64" placeholder="Password" style="flex: 1 1 0; min-width: 0; width: 100%; box-sizing: border-box;" />
               </div>
-              <div style="display: flex; gap: 6px;">
-                <button id="auth-login-btn" type="button" class="btn-secondary btn-small" style="flex: 1;">Log In</button>
-                <button id="auth-register-btn" type="button" class="btn-primary btn-small" style="flex: 1;">Sign Up</button>
+              <div style="display: flex; gap: 6px; width: 100%;">
+                <button id="auth-login-btn" type="button" class="btn-secondary btn-small" style="flex: 1; min-width: 0;">Log In</button>
+                <button id="auth-register-btn" type="button" class="btn-primary btn-small" style="flex: 1; min-width: 0;">Sign Up</button>
               </div>
               <p id="auth-feedback" class="feedback" style="margin-top: 4px; font-size: 0.85em;"></p>
             </div>
             <div id="account-logged-in" class="hidden">
-              <div style="display: flex; justify-content: space-between; align-items: center;">
-                <span>Signed in as <strong id="account-username-display"></strong></span>
-                <button id="auth-logout-btn" type="button" class="btn-danger btn-small">Log Out</button>
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
+                <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Signed in as <strong id="account-username-display"></strong></span>
+                <button id="auth-logout-btn" type="button" class="btn-danger btn-small" style="flex-shrink: 0;">Log Out</button>
               </div>
               <div id="account-stats-display" style="margin-top: 6px; font-size: 0.85em; opacity: 0.85;">
                 Elo: 300 &bull; 0W / 0L / 0D
