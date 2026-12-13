@@ -7,8 +7,9 @@ const redis = new Redis({
 
 const SCOREBOARD_KEY = 'thress:scoreboard';
 const MAX_ENTRIES = 5000;
+const STARTING_ELO = 300;
 
-// In-memory scoreboard: { [playerHash]: { name, score, wins, losses, draws, lastPlayed } }
+// In-memory scoreboard: { [playerHash]: { name, score, elo, wins, losses, draws, lastPlayed } }
 let scores = {};
 
 async function load() {
@@ -30,14 +31,34 @@ function save() {
 
 function ensureEntry(hash, name) {
   if (!scores[hash]) {
-    scores[hash] = { name, score: 0, wins: 0, losses: 0, draws: 0, lastPlayed: Date.now() };
+    scores[hash] = {
+      name,
+      score: 0,
+      elo: STARTING_ELO,
+      wins: 0,
+      losses: 0,
+      draws: 0,
+      lastPlayed: Date.now(),
+    };
   } else {
     scores[hash].name = name;
+    if (typeof scores[hash].elo !== 'number') {
+      scores[hash].elo = STARTING_ELO;
+    }
   }
 }
 
-function recordWin(hash, name) {
+// Standard Elo calculation (K = 32)
+function calculateEloDelta(playerElo, opponentElo, actualScore) {
+  const expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
+  return Math.round(32 * (actualScore - expected));
+}
+
+function recordWin(hash, name, opponentHash = null) {
   ensureEntry(hash, name);
+  const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
+  const delta = Math.max(1, calculateEloDelta(scores[hash].elo, oppElo, 1));
+  scores[hash].elo += delta;
   scores[hash].wins++;
   scores[hash].score++;
   scores[hash].lastPlayed = Date.now();
@@ -45,69 +66,99 @@ function recordWin(hash, name) {
   save();
 }
 
-function recordLoss(hash, name) {
+function recordLoss(hash, name, opponentHash = null) {
   ensureEntry(hash, name);
+  const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
+  const delta = Math.min(-1, calculateEloDelta(scores[hash].elo, oppElo, 0));
+  scores[hash].elo = Math.max(50, scores[hash].elo + delta);
   scores[hash].losses++;
   scores[hash].score = Math.max(0, scores[hash].score - 1);
   scores[hash].lastPlayed = Date.now();
   save();
 }
 
-function recordDraw(hash, name) {
+function recordDraw(hash, name, opponentHash = null) {
   ensureEntry(hash, name);
+  const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
+  const delta = calculateEloDelta(scores[hash].elo, oppElo, 0.5);
+  scores[hash].elo = Math.max(50, scores[hash].elo + delta);
   scores[hash].draws++;
   scores[hash].score++;
   scores[hash].lastPlayed = Date.now();
   save();
 }
 
-function getTop(n = 25) {
+function getSortedEntries() {
   return Object.entries(scores)
     .map(([hash, data]) => ({
+      hash,
       name: data.name,
-      score: data.score,
-      wins: data.wins,
-      losses: data.losses,
-      draws: data.draws,
+      elo: typeof data.elo === 'number' ? data.elo : STARTING_ELO,
+      score: data.score || 0,
+      wins: data.wins || 0,
+      losses: data.losses || 0,
+      draws: data.draws || 0,
     }))
-    .sort((a, b) => b.score - a.score || b.wins - a.wins)
-    .slice(0, n);
+    .sort((a, b) => b.elo - a.elo || b.wins - a.wins);
+}
+
+function getTop(n = 25) {
+  return getSortedEntries()
+    .slice(0, n)
+    .map(({ hash, ...publicData }) => publicData);
 }
 
 function getPlayerScore(hash) {
-  return scores[hash] || null;
+  if (!scores[hash]) return null;
+  const sorted = getSortedEntries();
+  const rankIndex = sorted.findIndex(p => p.hash === hash);
+  const entry = scores[hash];
+  return {
+    name: entry.name,
+    elo: typeof entry.elo === 'number' ? entry.elo : STARTING_ELO,
+    score: entry.score || 0,
+    wins: entry.wins || 0,
+    losses: entry.losses || 0,
+    draws: entry.draws || 0,
+    rank: rankIndex >= 0 ? rankIndex + 1 : null,
+  };
 }
 
 // Returns 1, 2, 3 for top 3 players, or 0 if not in top 3
 function getPlayerRank(hash) {
   if (!scores[hash]) return 0;
-  const sorted = Object.entries(scores)
-    .sort((a, b) => b[1].score - a[1].score || b[1].wins - a[1].wins);
+  const sorted = getSortedEntries();
   for (let i = 0; i < Math.min(3, sorted.length); i++) {
-    if (sorted[i][0] === hash) return i + 1;
+    if (sorted[i].hash === hash) return i + 1;
   }
   return 0;
 }
 
-// How many points the #1 player leads #2 by (0 if fewer than 2 entries)
+// How many Elo points the #1 player leads #2 by (0 if fewer than 2 entries)
 function getGoldLead() {
-  const sorted = Object.values(scores)
-    .sort((a, b) => b.score - a.score || b.wins - a.wins);
+  const sorted = getSortedEntries();
   if (sorted.length < 2) return 0;
-  return Math.max(0, sorted[0].score - sorted[1].score);
+  return Math.max(0, sorted[0].elo - sorted[1].elo);
 }
 
-// Prune low-score inactive entries if the store grows too large
 function prune() {
   const entries = Object.entries(scores);
   if (entries.length <= MAX_ENTRIES) return;
-  entries.sort((a, b) => b[1].score - a[1].score || b[1].lastPlayed - a[1].lastPlayed);
+  entries.sort((a, b) => (b[1].elo || STARTING_ELO) - (a[1].elo || STARTING_ELO) || b[1].lastPlayed - a[1].lastPlayed);
   scores = Object.fromEntries(entries.slice(0, MAX_ENTRIES));
   save();
 }
 
-// Load on startup
 load();
 
-module.exports = { recordWin, recordLoss, recordDraw, getTop, getPlayerScore, getPlayerRank, getGoldLead, prune };
+module.exports = {
+  recordWin,
+  recordLoss,
+  recordDraw,
+  getTop,
+  getPlayerScore,
+  getPlayerRank,
+  getGoldLead,
+  prune,
+};
 
