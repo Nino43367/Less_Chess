@@ -9,24 +9,31 @@ const SCOREBOARD_KEY = 'thress:scoreboard';
 const MAX_ENTRIES = 5000;
 const STARTING_ELO = 300;
 
-// In-memory scoreboard: { [playerHash]: { name, score, elo, wins, losses, draws, lastPlayed } }
 let scores = {};
+let loadPromise = null;
 
-async function load() {
-  try {
-    const data = await redis.get(SCOREBOARD_KEY);
-    if (data && typeof data === 'object') {
-      scores = data;
-    }
-  } catch (err) {
-    console.warn('[scoreboard] Failed to load:', err.message);
+function load() {
+  if (!loadPromise) {
+    loadPromise = redis.get(SCOREBOARD_KEY)
+      .then((data) => {
+        if (data && typeof data === 'object') {
+          scores = data;
+        }
+      })
+      .catch((err) => {
+        console.warn('[scoreboard] Failed to load:', err.message);
+        loadPromise = null;
+      });
   }
+  return loadPromise;
 }
 
-function save() {
-  redis.set(SCOREBOARD_KEY, scores).catch((err) => {
+async function save() {
+  try {
+    await redis.set(SCOREBOARD_KEY, scores);
+  } catch (err) {
     console.warn('[scoreboard] Failed to save:', err.message);
-  });
+  }
 }
 
 function ensureEntry(hash, name) {
@@ -48,13 +55,13 @@ function ensureEntry(hash, name) {
   }
 }
 
-// Standard Elo calculation (K = 32)
 function calculateEloDelta(playerElo, opponentElo, actualScore) {
   const expected = 1 / (1 + Math.pow(10, (opponentElo - playerElo) / 400));
   return Math.round(32 * (actualScore - expected));
 }
 
-function recordWin(hash, name, opponentHash = null) {
+async function recordWin(hash, name, opponentHash = null) {
+  await load();
   ensureEntry(hash, name);
   const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
   const delta = Math.max(1, calculateEloDelta(scores[hash].elo, oppElo, 1));
@@ -63,10 +70,11 @@ function recordWin(hash, name, opponentHash = null) {
   scores[hash].score++;
   scores[hash].lastPlayed = Date.now();
   prune();
-  save();
+  await save();
 }
 
-function recordLoss(hash, name, opponentHash = null) {
+async function recordLoss(hash, name, opponentHash = null) {
+  await load();
   ensureEntry(hash, name);
   const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
   const delta = Math.min(-1, calculateEloDelta(scores[hash].elo, oppElo, 0));
@@ -74,10 +82,11 @@ function recordLoss(hash, name, opponentHash = null) {
   scores[hash].losses++;
   scores[hash].score = Math.max(0, scores[hash].score - 1);
   scores[hash].lastPlayed = Date.now();
-  save();
+  await save();
 }
 
-function recordDraw(hash, name, opponentHash = null) {
+async function recordDraw(hash, name, opponentHash = null) {
+  await load();
   ensureEntry(hash, name);
   const oppElo = (opponentHash && scores[opponentHash]?.elo) || STARTING_ELO;
   const delta = calculateEloDelta(scores[hash].elo, oppElo, 0.5);
@@ -85,8 +94,9 @@ function recordDraw(hash, name, opponentHash = null) {
   scores[hash].draws++;
   scores[hash].score++;
   scores[hash].lastPlayed = Date.now();
-  save();
+  await save();
 }
+
 
 function getSortedEntries() {
   return Object.entries(scores)
